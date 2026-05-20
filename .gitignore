@@ -1,0 +1,44 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- Virtual environments ---
+venv-create/
+venv/
+.venv/
+env/
+
+# --- IDE / OS ---
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# --- Secrets / local config ---
+.env
+.env.*
+*.key
+*.pem
+config.local.*
+
+# --- Raw persona data (3.5GB, fetched by scripts/download_personas.py) ---
+persona_data/
+
+# --- Outputs: keep _10 small samples, exclude _500 full runs ---
+# Exclude large pool / 500-sample artefacts
+outputs/*_500.jsonl
+outputs/*_500.summary.json
+outputs/*_pool_*.jsonl
+outputs/*_pool_*.summary.json
+
+# Exclude run logs (chatseed/download/etc.)
+outputs/logs/
+
+# Keep _10 sample directories (dialogues/, judge/, reports/) implicitly —
+# they only contain _10 subfolders so no extra rules needed.

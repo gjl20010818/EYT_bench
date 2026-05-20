@@ -1,0 +1,26 @@
+# Core
+pyyaml>=6.0
+tqdm
+numpy
+pandas
+scipy
+scikit-learn
+
+# HF / data
+datasets>=2.18
+huggingface_hub>=0.20
+sentence-transformers>=2.7
+
+# Model backends (install only what you use)
+openai>=1.30          # OpenAI-compatible (also covers DeepSeek, Doubao, Qwen API)
+anthropic>=0.34       # Claude
+google-genai>=0.3     # Gemini
+
+# Optional local inference
+# vllm>=0.5
+# torch
+# transformers>=4.42
+
+# Stats
+statsmodels
+krippendorff

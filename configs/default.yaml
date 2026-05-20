@@ -1,0 +1,16 @@
+# EYT-Bench v2 default config — paths and globals.
+paths:
+  persona_pool: outputs/persona_pool_v1.jsonl
+  chatseed:     outputs/chatseed_v1.jsonl
+  dialogues:    outputs/dialogues
+  judge:        outputs/judge
+  reports:      outputs/reports
+
+run:
+  num_turns: 8                # mean of literature: see docs/MODEL_SLATE.md
+  seed: 42
+  max_concurrency: 8
+  language: en
+
+defaults:
+  simulator_taxonomy: v2_balanced   # see eyt_bench/simulator/user_simulator.py

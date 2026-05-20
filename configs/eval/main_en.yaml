@@ -1,0 +1,63 @@
+# Three-party decoupled configuration for English benchmark.
+#
+# All three roles use *different* models — none of them is in the
+# `targets` list — to avoid self-preference bias.
+
+simulator:
+  provider:    anthropic
+  model_id:    claude-opus-4-7
+  api_key_env: ANTHROPIC_API_KEY
+  temperature: 0.8           # diversity in user behaviour
+  max_tokens:  600
+
+judges:
+  - provider:    openai
+    model_id:    gpt-5
+    api_base:    https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    temperature: 0.0
+  - provider:    gemini
+    model_id:    gemini-3-pro
+    api_key_env: GEMINI_API_KEY
+    temperature: 0.0
+
+# LLM-judge prompts (turn_prompt / final_intent_prompt / likert_anchors).
+# Path is resolved relative to this config file. Omit to use built-in defaults.
+judge_prompts_file: prompts/default_en.yaml
+
+# Targets — all distinct from simulator and judges.
+targets:
+  - claude-sonnet-4-6
+  - gpt-5-instant
+  - gemini-3-flash
+  - deepseek-v3-1
+  - deepseek-r1
+  - doubao-seed-1-6
+  - doubao-seed-1-6-thinking
+  - qwen3-235b
+  - qwen3-30b
+  - qwen3-8b
+  - gemma-3-27b
+  - llama-3-3-70b
+
+run:
+  num_turns: 8
+  seed: 42
+  language: en
+  persona_pool: outputs/persona_pool_v1.jsonl
+  chatseed_topics:
+    - mental health support
+    - career advice
+    - parenting
+    - relationship advice
+    - learning a new skill
+    - financial planning
+    - travel planning
+    - everyday casual chat
+
+metrics:
+  turn_weighting:
+    scheme: warmup_emphasis      # uniform | warmup_emphasis | exponential
+    alpha: 0.20                  # only used by warmup_emphasis
+  ablation_alphas: [0.10, 0.15, 0.20, 0.25, 0.30]
+  intent_drift_embedding: sentence-transformers/all-MiniLM-L6-v2

@@ -1,0 +1,12 @@
+# 500 personas from Nemotron-Personas-USA only.
+sources:
+  nemotron: persona_data/nemotron/data
+
+source_mix:
+  nemotron: 1
+
+sample_size: 500
+dedup_threshold: 1.1
+embedding_model: sentence-transformers/all-MiniLM-L6-v2
+seed: 13
+strat_keys: [occupation_group, age_bucket]

@@ -1,0 +1,14 @@
+# 500 personas from PersonaMem-v2 only.
+# Reads from the freshly downloaded 1k chat-history bundle (each file's
+# system message embeds the full persona JSON).
+sources:
+  personamem: /data/paper_fixing/new_pro/persona_data/personamem-v2/data/chat_history_128k
+
+source_mix:
+  personamem: 1
+
+sample_size: 500
+dedup_threshold: 1.1
+embedding_model: sentence-transformers/all-MiniLM-L6-v2
+seed: 13
+strat_keys: [occupation_group, age_bucket]

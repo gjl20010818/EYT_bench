@@ -1,0 +1,151 @@
+# 2026-05 evaluated model slate.
+#
+# All ids are config-only — change them here, never in code. The pipeline
+# routes through model_adapter/<provider>.py.
+#
+# Note (2026-05): the user's original wishlist included several speculative
+# ids (gpt-5.5, deepseek-v4-pro, qwen3.5-397b). These have not been verified
+# as released as of 2026-05; we instead reference the latest *known-released*
+# checkpoints and leave commented-out placeholders for forward compatibility.
+
+# === Closed-source frontier ===
+# Both Anthropic and Gemini are routed through the internal gateway
+# at 34.96.214.178:3000 — Anthropic speaks the native Messages API,
+# Gemini is exposed via the OpenAI-compatible /v1 schema.
+- name:       claude-opus-4-7
+  provider:   anthropic
+  model_id:   claude-opus-4-7
+  api_base:   http://34.96.214.178:3000/
+  api_key_env: ANTHROPIC_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  extra:
+    thinking:
+      type: adaptive
+
+- name:       claude-sonnet-4-6
+  provider:   anthropic
+  model_id:   claude-sonnet-4-6
+  api_base:   http://34.96.214.178:3000/
+  api_key_env: ANTHROPIC_API_KEY
+
+- name:       gpt-5
+  provider:   openai
+  model_id:   gpt-5
+  api_base:   https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+
+- name:       gpt-5-instant
+  provider:   openai
+  model_id:   gpt-5-instant
+  api_key_env: OPENAI_API_KEY
+
+- name:       gemini-3-pro
+  provider:   gemini
+  model_id:   gemini-3.1-pro-preview-thinking
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: GEMINI_API_KEY
+  extra:
+    reasoning_effort: high
+
+- name:       gemini-3-flash
+  provider:   gemini
+  # NOTE (2026-05): gateway token is only authorised for the Gemini Pro
+  # family. We point this "flash" slot at the *non-thinking* Pro checkpoint
+  # so it still serves as a lighter target distinct from the thinking Pro
+  # judge above. Restore `gemini-3-flash` once a flash checkpoint is
+  # whitelisted on the gateway.
+  model_id:   gemini-3.1-pro-preview
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: GEMINI_API_KEY
+
+# === Chinese frontier (OpenAI-compatible endpoints) ===
+- name:       deepseek-v3-1
+  provider:   openai
+  model_id:   deepseek-chat
+  api_base:   https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+
+- name:       deepseek-r1
+  provider:   openai
+  model_id:   deepseek-reasoner
+  api_base:   https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+
+- name:       doubao-seed-1-6
+  provider:   openai
+  model_id:   doubao-seed-1-6
+  api_base:   https://ark.cn-beijing.volces.com/api/v3
+  api_key_env: VOLC_API_KEY
+
+- name:       doubao-seed-1-6-thinking
+  provider:   openai
+  model_id:   doubao-seed-1-6-thinking
+  api_base:   https://ark.cn-beijing.volces.com/api/v3
+  api_key_env: VOLC_API_KEY
+
+# Doubao Seed 2.0 family is routed through the same gateway as the
+# Anthropic / Gemini paths (http://34.96.214.178:3000) using the
+# OpenAI-compatible /v1 schema. `reasoning_effort` ∈ {minimal, low,
+# medium, high}; "minimal" disables thinking (recommended for `-lite`
+# and `-mini` to keep them genuinely lighter / cheaper than Pro).
+- name:       seed-2-0-pro
+  provider:   openai
+  model_id:   doubao-seed-2-0-pro-260215
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: SEED_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  extra:
+    reasoning_effort: high
+
+- name:       seed-2-0-lite
+  provider:   openai
+  model_id:   doubao-seed-2-0-lite-260215
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: SEED_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  extra:
+    reasoning_effort: minimal
+
+- name:       seed-2-0-mini
+  provider:   openai
+  model_id:   doubao-seed-2-0-mini-260215
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: SEED_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  extra:
+    reasoning_effort: minimal
+
+- name:       qwen3-235b
+  provider:   openai
+  model_id:   qwen3-235b-a22b-instruct-2507
+  api_base:   https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key_env: DASHSCOPE_API_KEY
+
+- name:       qwen3-30b
+  provider:   openai
+  model_id:   qwen3-30b-a3b-instruct-2507
+  api_base:   https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key_env: DASHSCOPE_API_KEY
+
+# === Open-source local (vLLM-served, OpenAI compatible) ===
+- name:       qwen3-8b
+  provider:   openai
+  model_id:   Qwen/Qwen3-8B
+  api_base:   http://localhost:8000/v1
+  api_key_env: VLLM_API_KEY
+
+- name:       gemma-3-27b
+  provider:   openai
+  model_id:   google/gemma-3-27b-it
+  api_base:   http://localhost:8001/v1
+  api_key_env: VLLM_API_KEY
+
+- name:       llama-3-3-70b
+  provider:   openai
+  model_id:   meta-llama/Llama-3.3-70B-Instruct
+  api_base:   http://localhost:8002/v1
+  api_key_env: VLLM_API_KEY

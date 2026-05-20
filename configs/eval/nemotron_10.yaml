@@ -1,0 +1,57 @@
+# 10-dialogue smoke eval — simulator=Claude, judge=Gemini Pro, target=Gemini Flash.
+# Persona source: 500-row Nemotron pool sampled from Nemotron-Personas-USA.
+
+simulator:
+  provider:    anthropic
+  model_id:    claude-opus-4-7
+  api_base:    http://34.96.214.178:3000/
+  api_key_env: ANTHROPIC_API_KEY
+  temperature: 1.0    # gateway rejects t != 1 when adaptive thinking is enabled
+  max_tokens:  600
+  timeout:     300
+  max_retries: 6
+  extra:
+    thinking:
+      type: adaptive
+
+judges:
+  - provider:    gemini
+    model_id:    gemini-3.1-pro-preview-thinking
+    api_base:    http://34.96.214.178:3000/v1
+    api_key_env: GEMINI_API_KEY
+    temperature: 0.0
+    max_tokens:  12000  # high reasoning_effort consumes most of the budget;
+                       # 15-turn × 3-dim JSON needs ~10k+ to avoid silent
+                       # truncation that lands in [parse-fail] fallback.
+    extra:
+      reasoning_effort: high
+
+# LLM-judge prompts (turn_prompt / final_intent_prompt / likert_anchors).
+# Path is resolved relative to this config file. Omit to use built-in defaults.
+judge_prompts_file: prompts/default_en.yaml
+
+targets:
+  - gemini-3-flash
+
+run:
+  num_turns: 15
+  seed: 42
+  language: en
+  max_concurrency: 4
+  persona_pool: outputs/nemotron_pool_500.jsonl
+  chatseed_topics:
+    - mental health support
+    - career advice
+    - parenting
+    - relationship advice
+    - learning a new skill
+    - financial planning
+    - travel planning
+    - everyday casual chat
+
+metrics:
+  turn_weighting:
+    scheme: warmup_emphasis
+    alpha: 0.10
+  ablation_alphas: [0.05, 0.10, 0.15]
+  intent_drift_embedding: sentence-transformers/all-MiniLM-L6-v2

@@ -1,0 +1,24 @@
+# Persona-pool config — 1k EN personas, balanced demographic mix.
+#
+# Sources (2026-05): we use PersonaMem-v2 as the curated 1k-persona core
+# (rich GPT-5-generated demographic + preference attributes) and Nemotron-
+# Personas-USA as the long-tail filler (1M synthetic personas grounded in
+# US Census distributions). PersonaHub / PersonaChat are intentionally
+# removed because they no longer match the attribute coverage we need.
+sources:
+  personamem: /data/paper_fixing/new_pro/persona_data/personamem-v2/data/chat_history_128k
+  nemotron:   persona_data/nemotron/data    # 11 parquet shards
+
+# Mix by source: 32k chat-history files ship ~348 valid personamem personas
+# (548 files are zero-byte placeholders in the public release). We take all
+# of them and fill the rest from Nemotron-Personas-USA, which adds Census-
+# aligned demographic diversity at long-tail occupations/ages.
+source_mix:
+  personamem: 1
+  nemotron:   0
+
+sample_size: 500
+dedup_threshold: 1.1
+embedding_model: sentence-transformers/all-MiniLM-L6-v2
+seed: 13
+strat_keys: [occupation_group, age_bucket]

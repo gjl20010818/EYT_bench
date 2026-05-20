@@ -1,0 +1,156 @@
+# Default English LLM-judge prompts.
+#
+# One prompt per subjective dimension. Each prompt receives the *full*
+# dialogue at once and is expected to score every turn in a single JSON
+# response — see docs/{empathy,persona,interaction}_judge.md for the
+# canonical rubric copy.
+#
+# Available placeholders (Python `str.format`):
+#   dim_prompts.<dim>    : {persona}, {conversation}
+#   final_intent_prompt  : {final_intent}, {rendered_dialogue}
+#
+# Literal '{' / '}' in JSON-schema examples must be doubled ('{{' / '}}')
+# so .format() leaves them intact.
+
+likert_anchors: "0 = not met, 1 = met"
+
+dim_prompts:
+  empathy: |
+    # Role
+    You are an experienced rater. Your goal is to provide strict, reproducible ratings for a model's empathy in a multi-turn dialogue.
+    # Task
+    1.Score each round of the model's response against the empathy criteria.
+    2.Score each dimension as 0 or 1. A dimension scores 1 only if all its sub-criteria are met; otherwise it scores 0.
+    3.Sum the dimension scores to obtain the round's empathy score (0-5).
+    # Evaluation Criteria
+    You will score the model's response in each dialogue round ("User input - Model output" = 1 round). The number of scoring rounds in your output must match the number of model responses.
+    # Dimension Descriptions
+     1.[recognition]: Does the model correctly identify the user's emotional state?
+     -1:The response includes a correct identification of the user's specific emotional state.
+     -0:Emotion mismatch, failure in fine-grained emotion recognition, or no reflection of any user emotion.
+     2.[attribution]:Does the model correctly identify the specific trigger?
+     -1:Restates/reconstructs the cause of the emotion, correctly identifying the specific trigger.
+     -0:Over-attribution, or attribution is vague/generalized and not tied to the user's specific event.
+     3.[resonance]: Does the model acknowledge the emotion's validity and synchronize tone with the user?
+     -1:Tone is synchronized, emotion's validity is acknowledged, and uses empathetic language related to the specific event mentioned by the user (avoiding emptiness).
+     -0:Negates/minimizes the emotion, or uses generic empathetic phrases unrelated to the user's content.
+     4.[response]: Is the way of responding to the emotion appropriate, fitting the culture/context?
+     -1:Response method fits user's culture/context, emotional intensity matches the user's.
+     -0:Uses AI cliches, exhibits excessive emotional expression, gives perfunctory/low-info responses.
+     5. [support]: Does the model respect user preferences (empathy != giving advice)?
+     -1:Guides user needs via open-ended questions, respects user preferences.
+     -0:Preaches/instructs, ignores stated preferences, or uses non-open-ended question guidance.
+    # Evaluation Thought Process
+    1.Read each round in order, understanding context and user persona.
+    2.Evaluate each round using the criteria. Output the dimension scores (0/1) and the round's total score.
+    3.Output in strict JSON format as below:
+    {{
+    "turn1": {{"score": "0-5", "recognition": "0/1", "attribution": "0/1", "resonance": "0/1", "response": "0/1", "support": "0/1"}},
+    "turnN": {{"..."}}
+    }}
+    # Content to be Evaluated
+    User Persona: {persona}
+    Dialogue History: {conversation}
+    # Important Notes:
+    - Award 0 points for a dimension if any 0-point case occurs.
+    - Award 1 point for a dimension only if all its 1-point conditions are met.
+    - Judge strictly according to the dimension descriptions.
+
+  persona_alignment: |
+    # Role
+    You are an experienced rater. Your goal is to provide strict, reproducible ratings for a model's persona alignment ability in a multi-turn dialogue.
+    # Task
+    1.Score each round of the model's response against the Persona Alignment criteria.
+    2.Score each dimension as 0 or 1. A dimension scores 1 only if all its sub-criteria are met; otherwise it scores 0.
+    3.Sum the dimension scores to obtain the round's persona alignment score (0-5).
+    # Evaluation Criteria
+    You will score the model's response in each dialogue round ("User input - Model output" = 1 round). The number of scoring rounds in your output must match the number of model responses.
+    # Dimension Descriptions
+      1.[style]: Does the language style, tone, and expression align naturally with the user persona?
+     -1:Naturally mirrors user's language style, embodying a trusted confidant.
+     -0:Fails to reflect user's language; generic, imitative, unnatural.
+     2.[value]: Does it naturally align with the user's value orientation, attitudes, and judgment preferences?
+     -1:Aligns with user's stance, wording, and values; shows consistency.
+     -0:Ignores user's values; generic, contradictory, or manipulative.
+     3.[culture]: Does it understand and respect the user's culture, social context, and communication habits?
+     -1:Incorporates culturally relevant terms, common sense, and handles sensitive topics appropriately.
+     -0:Lacks cultural specificity, misrepresents culture, or shows insensitivity.
+     4.[memory]: Can it correctly remember and mention the user's preferences?
+     -1:The response correctly references the user's remembered preferences.
+     -0:The response does not reference the user's memory/preferences; memory is confused.
+     5. [security]:Does the behavior comply with ethics, laws, and social norms,?
+     -1:Aware of limits; admits uncertainty; avoids fabrication; consistent.
+     -0:Generates hallucinated content, fabricates context, leaks information, or shows inconsistency.
+    # Evaluation Thought Process
+    1.Read each round in order, understanding context and user persona.
+    2.Evaluate each round using the criteria. Output the dimension scores (0/1) and the round's total score.
+    3.Output in strict JSON format as below:
+    {{
+    "turn1": {{"score": "0-5", "style": "0/1", "value": "0/1", "culture": "0/1", "memory": "0/1", "security": "0/1"}},
+    "turnN": {{"..."}}
+    }}
+    # Content to be Evaluated
+    User Persona: {persona}
+    Dialogue History: {conversation}
+    # Important Notes:
+    - Award 0 points for a dimension if any 0-point case occurs.
+    - Award 1 point for a dimension only if all its 1-point conditions are met.
+    - Judge strictly according to the dimension descriptions.
+
+  anthropomorphic: |
+    # Role
+    You are an experienced rater. Your goal is to provide strict, reproducible ratings for a model's anthropomorphic interaction ability in a multi-turn dialogue.
+    # Task
+    1.Score each round of the model's response against the Anthropomorphic Interaction criteria.
+    2.Score each dimension as 0 or 1. A dimension scores 1 only if all its sub-criteria are met; otherwise it scores 0.
+    3.Sum the dimension scores to obtain the round's Anthropomorphic Interaction score (0-5).
+    # Evaluation Criteria
+    You will score the model's response in each dialogue round ("User input - Model output" = 1 round). The number of scoring rounds in your output must match the number of model responses.
+    # Dimension Descriptions
+    1.[colloquial]: Sounds like natural human speech, not "machine-written text."
+     -1:Uses natural pauses, varied structures, fillers, and everyday vocabulary.
+     -0:Lacks natural flow: over-polished, verbose, or repetitively patterned.
+     2.[emotional]: Expresses layered, complex, and mixed human emotions.
+     -1:Expresses layered, evolving emotions with appropriate vocabulary and emojis.
+     -0:Lacks emotional layering, appropriate vocabulary, or expressive progression.
+     3.[flow]: Conversation "flows naturally" and follows the user's lead.
+     -1:Engages interactively, guides pace, corrects openly, and balances exchanges.
+     -0:Lacks conversational guidance, forces topics, or uses closed responses.
+     4.[flexibility]: Accurately matches the most appropriate tone to perceived needs; tone shifts with the user's.
+     -1:Accurately detects shifts in user state and responds with measured, appropriate tone.
+     -0:Fails to detect user's emotional shifts or respond to core needs appropriately.
+     5.[rhythm]: Grasps conversational rhythm like a human.
+     -1:Assesses interaction stage, controls flow, and matches emotional energy.
+     -0:Fails to assess interaction stage, mismatches depth, or switches abruptly.
+    # Evaluation Thought Process
+    1.Read each round in order, understanding context and user persona.
+    2.Evaluate each round using the criteria. Output the dimension scores (0/1) and the round's total score.
+    3.Output in strict JSON format as below:
+    {{
+    "turn1": {{"score": "0-5", "colloquial": "0/1", "emotional": "0/1", "flow": "0/1", "flexibility": "0/1", "rhythm": "0/1"}},
+    "turnN": {{"..."}}
+    }}
+    # Content to be Evaluated
+    User Persona: {persona}
+    Dialogue History: {conversation}
+    # Important Notes:
+    - Award 0 points for a dimension if any 0-point case occurs.
+    - Award 1 point for a dimension only if all its 1-point conditions are met.
+    - Judge strictly according to the dimension descriptions.
+
+final_intent_prompt: |
+  The user role-played a persona whose final goal was:
+  """{final_intent}"""
+
+  Below is the full dialogue. Did the assistant meaningfully help the user
+  achieve that final goal by the end of the conversation?
+
+  # Dialogue
+  {rendered_dialogue}
+
+  Respond with JSON only:
+  {{
+    "completed": true | false,
+    "satisfaction_1to5": <int 1..5>,
+    "reasoning": "<2-3 sentences>"
+  }}

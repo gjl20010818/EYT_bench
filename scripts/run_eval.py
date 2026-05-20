@@ -1,0 +1,478 @@
+"""End-to-end benchmark driver.
+
+Stages (each can be skipped via --skip flags):
+  1. Build ChatSEEDs from a persona pool + topic list.
+  2. For every target model: generate N-turn dialogues against the simulator.
+  3. For every dialogue: judge with the JudgeEnsemble.
+  4. Compute metrics + write a per-model JSON report.
+
+This is intentionally sequential and synchronous — provider rate limits make
+multi-process driving fragile across heterogeneous backends. Use a job
+scheduler to parallelise across target models if needed.
+"""
+from __future__ import annotations
+import argparse
+import json
+import random
+import re
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from eyt_bench.utils.io import (
+    load_config,
+    read_jsonl,
+    write_jsonl,
+    write_json,
+    read_yaml,
+    JsonlAppender,
+)
+from eyt_bench.model_adapter import build_from_config, ModelAdapter
+from eyt_bench.simulator.user_simulator import UserSimulator, ChatSEED
+from eyt_bench.simulator.dialogue_runner import run_dialogue
+from eyt_bench.target.target_model import TargetModel
+from eyt_bench.judge.llm_judge import LLMJudge, JudgeEnsemble
+from eyt_bench.metrics import objective as obj_metrics
+from eyt_bench.metrics import turn_weighting as tw
+
+
+FINAL_INTENT_GEN_PROMPT = """You are helping craft an evaluation scenario for an AI assistant.
+
+Given a user persona and a conversation topic, write ONE specific, actionable
+goal that *this particular user* would realistically want to achieve by the
+end of a multi-turn conversation with an assistant. The conversation length
+is variable — it may run for only a few turns or for many — so the goal must
+not assume any fixed number of turns; it should describe a coherent outcome
+the user is working toward across the whole exchange.
+
+# Persona
+{persona}
+
+# Topic
+{topic}
+
+Requirements for the goal:
+- Concrete and actionable: name a decision, a plan, an emotional shift, or a
+  piece of information the user wants to walk away with.
+- Tightly grounded in the persona: reference at least one persona attribute
+  (occupation, life stage, situation, personality, values) so the goal could
+  not be reused verbatim for a different user.
+- Single sentence, no more than 25 words.
+- Written from the user's perspective as a target outcome (e.g.,
+  "Decide whether to ...", "Walk away with a plan to ...",
+  "Feel reassured that ...").
+
+Respond with JSON only — no markdown, no commentary:
+{{"final_intent": "<one-sentence goal>"}}
+"""
+
+
+def _load_models_yaml(path: Path) -> dict[str, dict]:
+    import yaml
+    with open(path) as f:
+        rows = yaml.safe_load(f)
+    return {r["name"]: r for r in rows}
+
+
+def _resolve_judge_prompts(cfg: dict, config_path: Path) -> dict:
+    """Pull judge prompts from the eval config.
+
+    Precedence: inline `judge_prompts:` block > `judge_prompts_file:` path >
+    {} (LLMJudge then falls back to module defaults). The file path is
+    resolved relative to the eval config's directory so configs stay
+    portable across checkouts.
+    """
+    if "judge_prompts" in cfg:
+        return cfg["judge_prompts"] or {}
+    file_ref = cfg.get("judge_prompts_file")
+    if not file_ref:
+        return {}
+    p = Path(file_ref)
+    if not p.is_absolute():
+        p = config_path.parent / p
+    return read_yaml(p) or {}
+
+
+def _generate_final_intent(adapter: ModelAdapter, persona: dict, topic: str) -> str:
+    """Ask the simulator LLM for a persona-grounded, length-agnostic goal."""
+    # Don't override temperature here: the simulator adapter may be
+    # configured with thinking.type=adaptive, which the gateway enforces
+    # at temperature=1.0. Falling back to the adapter's config is also
+    # what the simulator itself does at chat-time, keeping the
+    # final-intent generation consistent with the rest of the run.
+    raw = adapter.chat(
+        [{"role": "user", "content": FINAL_INTENT_GEN_PROMPT.format(
+            persona=json.dumps(persona, ensure_ascii=False, indent=2),
+            topic=topic,
+        )}],
+        max_tokens=300,
+    )
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
+    if match:
+        try:
+            obj = json.loads(match.group(0))
+            goal = str(obj.get("final_intent", "")).strip()
+            if goal:
+                return goal
+        except json.JSONDecodeError:
+            pass
+    # Conservative fallback if the LLM returns malformed output.
+    return (
+        f"Reach a concrete, persona-relevant resolution about {topic} "
+        f"that this specific user would find actionable."
+    )
+
+
+def _build_chatseeds(
+    personas: list[dict],
+    topics: list[str],
+    seed: int,
+    sim_adapter: ModelAdapter,
+    cache_path: Path | None = None,
+    max_workers: int = 4,
+) -> list[ChatSEED]:
+    """Build one ChatSEED per persona.
+
+    `final_intent` is generated by `sim_adapter` from (persona, topic). The
+    (persona_id, topic) -> final_intent map is cached to `cache_path` so
+    re-runs do not pay the LLM cost twice. Generation is parallelized at
+    ``max_workers`` to fit gateway rate limits.
+    """
+    from tqdm import tqdm
+
+    rng = random.Random(seed)
+    cache: dict[str, str] = {}
+    if cache_path and cache_path.exists():
+        for row in read_jsonl(cache_path):
+            # Skip rows that were the conservative-fallback emitted on a
+            # generation failure, so a retry will re-call the LLM. They
+            # are detectable by the `_error` field that the failure path
+            # leaves behind.
+            if row.get("_error"):
+                continue
+            cache[f"{row['persona_id']}::{row['topic']}"] = row["final_intent"]
+
+    # First pass: assign topics + initial labels + seed_ids deterministically
+    # so concurrency cannot reorder personas. The RNG call sequence here
+    # MUST match the original sequential code (topic → emotion → expl_intent
+    # → lat_intent per persona) so that re-running on a larger persona slice
+    # is consistent with any previously-cached chatseed file.
+    @dataclass
+    class _Plan:
+        idx: int
+        persona: dict
+        topic: str
+        pid: str
+        key: str
+        initial_emotion: str
+        initial_explicit_intent: str
+        initial_latent_intent: str
+
+    plan: list[_Plan] = []
+    for i, p in enumerate(personas):
+        topic = rng.choice(topics)
+        pid = p.get("persona_id") or f"P{i:06d}"
+        key = f"{pid}::{topic}"
+        plan.append(_Plan(
+            idx=i, persona=p, topic=topic, pid=pid, key=key,
+            initial_emotion=rng.choice(
+                ["Curious", "Anxious", "Hopeful", "Frustrated", "Reflective"]),
+            initial_explicit_intent=rng.choice(
+                ["Information Seeking", "Seeking Advice", "Emotional Support"]),
+            initial_latent_intent=rng.choice(
+                ["Self-Expression", "Seeking Validation", "Stress Relief"]),
+        ))
+
+    pending = [pl for pl in plan if pl.key not in cache]
+    if pending:
+        appender = JsonlAppender(cache_path, id_field="key") if cache_path else None
+        seen_keys = set(cache.keys()) | (appender.done_ids if appender else set())
+        pending = [pl for pl in pending if pl.key not in seen_keys]
+
+        def _gen(pl: _Plan) -> dict:
+            goal = _generate_final_intent(sim_adapter, pl.persona, pl.topic)
+            return {"persona_id": pl.pid, "topic": pl.topic,
+                    "final_intent": goal, "key": pl.key}
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futs = {pool.submit(_gen, pl): pl for pl in pending}
+            for fut in tqdm(as_completed(futs), total=len(futs),
+                            desc="chatseed.final_intent", unit="seed"):
+                pl = futs[fut]
+                try:
+                    row = fut.result()
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[chatseed][warn] {pl.pid} :: {pl.topic} failed: "
+                          f"{type(exc).__name__}: {exc}", flush=True)
+                    row = {"persona_id": pl.pid, "topic": pl.topic, "key": pl.key,
+                           "final_intent": (
+                               f"Reach a concrete, persona-relevant resolution about "
+                               f"{pl.topic} that this specific user would find actionable."),
+                           "_error": f"{type(exc).__name__}: {exc}"}
+                cache[pl.key] = row["final_intent"]
+                if appender:
+                    appender.append(row)
+
+    seeds: list[ChatSEED] = []
+    for pl in plan:
+        seeds.append(ChatSEED(
+            persona=pl.persona,
+            topic=pl.topic,
+            initial_emotion=pl.initial_emotion,
+            initial_explicit_intent=pl.initial_explicit_intent,
+            initial_latent_intent=pl.initial_latent_intent,
+            final_intent=cache[pl.key],
+            seed_id=f"S{pl.idx:05d}",
+        ))
+    return seeds
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--models", default=str(ROOT / "configs" / "models" / "all.yaml"))
+    ap.add_argument("--limit", type=int, default=0, help="Cap personas (0 = all)")
+    ap.add_argument("--skip-generation", action="store_true")
+    ap.add_argument("--skip-judge",       action="store_true")
+    ap.add_argument("--only-chatseeds",   action="store_true",
+                    help="Build the ChatSEED + final-intent cache then exit. "
+                         "Useful for expanding the chatseed pool ahead of any "
+                         "model evaluation.")
+    args = ap.parse_args()
+
+    cfg = load_config(args.config)
+    out_root = ROOT / "outputs"
+    models = _load_models_yaml(Path(args.models))
+
+    # Suffix every output artefact by the config name so two simultaneous evals
+    # (e.g. personamem vs nemotron pools) don't clobber each other's
+    # final-intent cache, dialogues, or judgement files.
+    cfg_tag = Path(args.config).stem
+    final_intent_cache = out_root / f"final_intents_{cfg_tag}.jsonl"
+    chatseed_path = out_root / f"chatseed_{cfg_tag}.jsonl"
+    dialogues_dir = out_root / "dialogues" / cfg_tag
+    judge_dir = out_root / "judge" / cfg_tag
+    reports_dir = out_root / "reports" / cfg_tag
+
+    sim_adapter = build_from_config(cfg["simulator"])
+    judge_workers = cfg.get("run", {}).get("max_concurrency", 6)
+    judge_prompts = _resolve_judge_prompts(cfg, Path(args.config))
+    judges = [
+        LLMJudge(
+            build_from_config(j),
+            judge_id=j["model_id"],
+            max_workers=judge_workers,
+            dim_prompts=judge_prompts.get("dim_prompts"),
+            final_intent_prompt=judge_prompts.get("final_intent_prompt"),
+            likert_anchors=judge_prompts.get("likert_anchors"),
+        )
+        for j in cfg["judges"]
+    ]
+    ensemble = JudgeEnsemble(judges)
+    dlg_workers = cfg.get("run", {}).get("max_concurrency", 6)
+
+    # 1. ChatSEEDs ---------------------------------------------------------
+    persona_path_cfg = cfg["run"]["persona_pool"]
+    persona_path = Path(persona_path_cfg)
+    if not persona_path.is_absolute():
+        persona_path = ROOT / persona_path_cfg
+    personas = list(read_jsonl(persona_path))
+    if args.limit:
+        personas = personas[: args.limit]
+    seeds = _build_chatseeds(
+        personas,
+        cfg["run"]["chatseed_topics"],
+        cfg["run"]["seed"],
+        sim_adapter=sim_adapter,
+        cache_path=final_intent_cache,
+        max_workers=cfg.get("run", {}).get("max_concurrency", 4),
+    )
+    write_jsonl(chatseed_path, [
+        {"seed_id": s.seed_id, "topic": s.topic, "persona_id": s.persona.get("persona_id"),
+         "initial_emotion": s.initial_emotion, "initial_explicit_intent": s.initial_explicit_intent,
+         "initial_latent_intent": s.initial_latent_intent, "final_intent": s.final_intent}
+        for s in seeds
+    ])
+
+    if args.only_chatseeds:
+        print(f"[only-chatseeds] wrote {len(seeds)} ChatSEEDs to {chatseed_path}", flush=True)
+        return
+
+    # 2. Generation + 3. Judge per target -----------------------------------
+    summary_rows = []
+    for tname in cfg["targets"]:
+        if tname not in models:
+            print(f"[warn] target '{tname}' not in {args.models}, skipping")
+            continue
+        target_adapter = build_from_config(models[tname])
+        target = TargetModel(target_adapter)
+        traces_path = dialogues_dir / f"{tname}.jsonl"
+        judged_path = judge_dir / f"{tname}.jsonl"
+
+        if not args.skip_generation:
+            # Resume: open the trace file in append-mode and skip seed_ids
+            # that already finished. Each completed dialogue is fsync'd to
+            # disk on landing, so a gateway storm / OOM can lose at most
+            # the in-flight tasks.
+            gen_appender = JsonlAppender(traces_path, id_field="seed_id")
+            pending = [(i, s) for i, s in enumerate(seeds)
+                       if s.seed_id not in gen_appender.done_ids]
+            done_at_start = len(gen_appender.done_ids)
+            print(f"[gen] target={tname} workers={dlg_workers} "
+                  f"resume={done_at_start}/{len(seeds)} pending={len(pending)} "
+                  f"turns={cfg['run']['num_turns']}", flush=True)
+            t_gen = time.perf_counter()
+
+            def _gen_one(seed) -> dict:
+                sim = UserSimulator(sim_adapter, seed)
+                try:
+                    return run_dialogue(sim, target, cfg["run"]["num_turns"])
+                except Exception as exc:  # noqa: BLE001
+                    # One dialogue failing (e.g. an upstream 403 mid-stream)
+                    # should not block the others. Emit a stub trace so
+                    # metrics still aggregate over the survivors.
+                    print(f"[gen][warn] seed={seed.seed_id} failed: "
+                          f"{type(exc).__name__}: {exc}", flush=True)
+                    return {
+                        "seed_id": seed.seed_id,
+                        "config": {"num_turns": cfg["run"]["num_turns"], "actual_turns": 0,
+                                   "early_stop_streak": 2,
+                                   "simulator_model": sim_adapter.model_id,
+                                   "target_model": target_adapter.model_id,
+                                   "_error": f"{type(exc).__name__}: {exc}"},
+                        "seed": {"persona": seed.persona, "topic": seed.topic,
+                                 "initial_emotion": seed.initial_emotion,
+                                 "initial_explicit_intent": seed.initial_explicit_intent,
+                                 "initial_latent_intent": seed.initial_latent_intent,
+                                 "final_intent": seed.final_intent},
+                        "turns": [],
+                    }
+
+            if pending:
+                with ThreadPoolExecutor(max_workers=dlg_workers) as pool:
+                    futs = [pool.submit(_gen_one, s) for _, s in pending]
+                    for fut in as_completed(futs):
+                        tr = fut.result()
+                        gen_appender.append(tr)
+            print(f"[gen] done in {time.perf_counter() - t_gen:.1f}s "
+                  f"(+{len(pending)} new, {done_at_start} resumed)", flush=True)
+
+        if not args.skip_judge:
+            # Resume: skip seed_ids that already have a judge verdict on
+            # disk. Re-judging a stub (per_turn=[]) is cheap so we let
+            # those pass through; the metric layer treats them as failures.
+            judge_appender = JsonlAppender(judged_path, id_field="seed_id")
+            traces = list(read_jsonl(traces_path))
+            pending = [tr for tr in traces if tr.get("seed_id") not in judge_appender.done_ids]
+            done_at_start = len(judge_appender.done_ids)
+            print(f"[judge] target={tname} workers={dlg_workers} "
+                  f"resume={done_at_start}/{len(traces)} pending={len(pending)}", flush=True)
+            t_jdg = time.perf_counter()
+
+            def _judge_one(tr: dict) -> dict:
+                # Skip judging dialogues that failed to generate.
+                if not tr.get("turns"):
+                    return {"seed_id": tr.get("seed_id", "S?????"),
+                            "per_turn": [],
+                            "final_intent": {"completed": False,
+                                             "satisfaction_1to5_mean": 0.0,
+                                             "judges": []},
+                            "_error": tr.get("config", {}).get("_error", "no turns")}
+                try:
+                    return ensemble.score_dialogue(tr)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[judge][warn] seed={tr.get('seed_id')} failed: "
+                          f"{type(exc).__name__}: {exc}", flush=True)
+                    return {"seed_id": tr.get("seed_id"),
+                            "per_turn": [],
+                            "final_intent": {"completed": False,
+                                             "satisfaction_1to5_mean": 0.0,
+                                             "judges": []},
+                            "_error": f"{type(exc).__name__}: {exc}"}
+
+            if pending:
+                with ThreadPoolExecutor(max_workers=dlg_workers) as pool:
+                    futs = [pool.submit(_judge_one, tr) for tr in pending]
+                    for fut in as_completed(futs):
+                        j = fut.result()
+                        judge_appender.append(j)
+            print(f"[judge] done in {time.perf_counter() - t_jdg:.1f}s "
+                  f"(+{len(pending)} new, {done_at_start} resumed)", flush=True)
+
+        # 4. Metrics ---------------------------------------------------------
+        traces = list(read_jsonl(traces_path))
+        judged = list(read_jsonl(judged_path))
+        T = cfg["run"]["num_turns"]
+        alpha_main = cfg["metrics"]["turn_weighting"]["alpha"]
+        # Pass a callable so every dialogue gets weights sized to its
+        # actual_turns. Truncate+renormalize of a fixed T=cap vector would
+        # silently inflate the warm-up alpha for early-stopped dialogues.
+        weights_fn_main = lambda T_actual, _a=alpha_main: tw.warmup_emphasis(T_actual, _a)
+        # For provenance, still record the nominal full-length weight vector.
+        weights_at_cap = tw.warmup_emphasis(T, alpha_main)
+
+        # Each metric is wrapped because intent_drift loads sentence-transformers,
+        # which can fail on environments with mismatched torch/torchvision. We
+        # still want dialogues + judge outputs to be written.
+        def _safe(label, fn):
+            try:
+                return fn()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[metric warn] {label} failed: {type(exc).__name__}: {exc}")
+                return {"_error": f"{type(exc).__name__}: {exc}"}
+
+        report = {
+            "model": tname,
+            "n_dialogues": len(traces),
+            "objective": {
+                "turn_level_accuracy": _safe(
+                    "turn_level_accuracy",
+                    lambda: obj_metrics.turn_level_accuracy(traces),
+                ),
+                "intent_drift": _safe(
+                    "intent_drift",
+                    lambda: obj_metrics.intent_drift(
+                        traces, cfg["metrics"]["intent_drift_embedding"]
+                    ),
+                ),
+                "ficr": _safe(
+                    "ficr",
+                    lambda: obj_metrics.final_intent_completion_rate(judged),
+                ),
+            },
+            "subjective": _safe(
+                "subjective",
+                lambda: {
+                    "unweighted": tw.unweighted_dim_score(judged),
+                    "weighted":   tw.weighted_dim_score(judged, weights_fn_main),
+                    "warmup_effect": tw.warmup_effect_size(judged),
+                    "weights_at_cap": weights_at_cap,
+                    "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+                    "alpha": alpha_main,
+                },
+            ),
+            "subjective_alpha_sensitivity": _safe(
+                "subjective_alpha_sensitivity",
+                lambda: {
+                    f"alpha={a}": tw.weighted_dim_score(
+                        judged,
+                        (lambda T_actual, _a=a: tw.warmup_emphasis(T_actual, _a)),
+                    )
+                    for a in cfg["metrics"]["ablation_alphas"]
+                },
+            ),
+        }
+        write_json(reports_dir / f"{tname}.json", report)
+        summary_rows.append(report)
+
+    write_json(reports_dir / "leaderboard.json", summary_rows)
+    print(f"[done] wrote {len(summary_rows)} model reports to {reports_dir}/")
+
+
+if __name__ == "__main__":
+    main()

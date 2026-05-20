@@ -48,6 +48,33 @@
   extra:
     reasoning_effort: high
 
+# Explicit thinking-effort variants of gemini-3.1-pro-preview-thinking. The
+# generic `gemini-3-pro` above stays as-is so older configs that reference
+# it (configs/eval/main_en.yaml, scripts/test_concurrency.py) still resolve.
+- name:       gemini-3-pro-thinking-low
+  provider:   gemini
+  model_id:   gemini-3.1-pro-preview-thinking
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: GEMINI_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  timeout:    300
+  max_retries: 6
+  extra:
+    reasoning_effort: low
+
+- name:       gemini-3-pro-thinking-high
+  provider:   gemini
+  model_id:   gemini-3.1-pro-preview-thinking
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: GEMINI_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  timeout:    300
+  max_retries: 6
+  extra:
+    reasoning_effort: high
+
 - name:       gemini-3-flash
   provider:   gemini
   # NOTE (2026-05): gateway token is only authorised for the Gemini Pro
@@ -99,6 +126,33 @@
   extra:
     reasoning_effort: high
 
+# Explicit thinking-effort variants of doubao-seed-2-0-pro. The generic
+# `seed-2-0-pro` above stays for back-compat with older configs.
+- name:       seed-2-0-pro-high
+  provider:   openai
+  model_id:   doubao-seed-2-0-pro-260215
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: SEED_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  timeout:    300   # high-effort + gateway contention pushes individual
+                    # calls past the 90s default
+  max_retries: 6
+  extra:
+    reasoning_effort: high
+
+- name:       seed-2-0-pro-minimal
+  provider:   openai
+  model_id:   doubao-seed-2-0-pro-260215
+  api_base:   http://34.96.214.178:3000/v1
+  api_key_env: SEED_API_KEY
+  temperature: 0.7
+  max_tokens: 1024
+  timeout:    300
+  max_retries: 6
+  extra:
+    reasoning_effort: minimal
+
 - name:       seed-2-0-lite
   provider:   openai
   model_id:   doubao-seed-2-0-lite-260215
@@ -149,3 +203,40 @@
   model_id:   meta-llama/Llama-3.3-70B-Instruct
   api_base:   http://localhost:8002/v1
   api_key_env: VLLM_API_KEY
+
+# Gemma-4 family served via rjob (scripts/deploy/rjob_gemma_4_*.sh).
+# `model_id` matches the `--served-model-name` flag in the deploy script.
+# `api_base` is filled in after the rjob comes Running — discover with:
+#     python3 scripts/deploy/rjob_status.py eyt-vllm-gemma-4-31b-think
+# then patch the api_base below.  vLLM with --host-network exposes the pod
+# on its host IP at $PORT_AUTO0 — both are reported in `rjob_status.py`.
+#
+# THINK mode is enabled per-request via chat_template_kwargs.enable_thinking.
+# `extra.extra_body` is passed verbatim through the OpenAI SDK into vLLM.
+- name:       gemma-4-31b-it-think
+  provider:   openai
+  model_id:   gemma-4-31b-it-think
+  api_base:   http://VLLM_HOST_31B:VLLM_PORT_31B/v1   # patched at run time
+  api_key_env: VLLM_API_KEY
+  temperature: 0.7
+  max_tokens: 2048             # bumped — thinking adds tokens before answer
+  timeout:    600
+  max_retries: 4
+  extra:
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: true
+
+- name:       gemma-4-26b-a4b-it-think
+  provider:   openai
+  model_id:   gemma-4-26b-a4b-it-think
+  api_base:   http://VLLM_HOST_26B:VLLM_PORT_26B/v1   # patched at run time
+  api_key_env: VLLM_API_KEY
+  temperature: 0.7
+  max_tokens: 2048
+  timeout:    600
+  max_retries: 4
+  extra:
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: true

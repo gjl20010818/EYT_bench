@@ -122,6 +122,9 @@ rjob submit --name "$JOB_NAME" \
     -e HF_TOKEN="$HF_TOKEN" \
     -e HF_HUB_ENABLE_HF_TRANSFER=0 \
     -e HF_HUB_DOWNLOAD_TIMEOUT=300 \
+    -e http_proxy=http://proxy.i.shaipower.com:3128 \
+    -e https_proxy=http://proxy.i.shaipower.com:3128 \
+    -e no_proxy=i-stepfun.com,stepfun-inc.com,shaipower,shaipower.com,shaipower.local,basemind.com,127.0.0.1,localhost,artifactory.stepfun-inc.com,10.0.0.0/8 \
     -- bash -c "mkdir -p $HF_HOME && /entrypoint.sh vllm serve \
         $MODEL_REF \
         --port \$PORT_AUTO0 \

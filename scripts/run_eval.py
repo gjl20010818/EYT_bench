@@ -304,11 +304,14 @@ def main() -> None:
         return
 
     # 2. Generation + 3. Judge per target -----------------------------------
-    summary_rows = []
-    for tname in cfg["targets"]:
+    # Targets are processed in parallel: each target hits its own provider
+    # key (seed / gemini), and the simulator (anthropic) is shared across
+    # targets. The per-target ThreadPoolExecutor inside _process_target
+    # handles dialogue-level concurrency.
+    def _process_target(tname: str) -> dict | None:
         if tname not in models:
-            print(f"[warn] target '{tname}' not in {args.models}, skipping")
-            continue
+            print(f"[warn] target '{tname}' not in {args.models}, skipping", flush=True)
+            return None
         target_adapter = build_from_config(models[tname])
         target = TargetModel(target_adapter)
         traces_path = dialogues_dir / f"{tname}.jsonl"
@@ -336,8 +339,8 @@ def main() -> None:
                     # One dialogue failing (e.g. an upstream 403 mid-stream)
                     # should not block the others. Emit a stub trace so
                     # metrics still aggregate over the survivors.
-                    print(f"[gen][warn] seed={seed.seed_id} failed: "
-                          f"{type(exc).__name__}: {exc}", flush=True)
+                    print(f"[gen][warn] target={tname} seed={seed.seed_id} "
+                          f"failed: {type(exc).__name__}: {exc}", flush=True)
                     return {
                         "seed_id": seed.seed_id,
                         "config": {"num_turns": cfg["run"]["num_turns"], "actual_turns": 0,
@@ -359,7 +362,8 @@ def main() -> None:
                     for fut in as_completed(futs):
                         tr = fut.result()
                         gen_appender.append(tr)
-            print(f"[gen] done in {time.perf_counter() - t_gen:.1f}s "
+            print(f"[gen] target={tname} done in "
+                  f"{time.perf_counter() - t_gen:.1f}s "
                   f"(+{len(pending)} new, {done_at_start} resumed)", flush=True)
 
         if not args.skip_judge:
@@ -386,8 +390,8 @@ def main() -> None:
                 try:
                     return ensemble.score_dialogue(tr)
                 except Exception as exc:  # noqa: BLE001
-                    print(f"[judge][warn] seed={tr.get('seed_id')} failed: "
-                          f"{type(exc).__name__}: {exc}", flush=True)
+                    print(f"[judge][warn] target={tname} seed={tr.get('seed_id')} "
+                          f"failed: {type(exc).__name__}: {exc}", flush=True)
                     return {"seed_id": tr.get("seed_id"),
                             "per_turn": [],
                             "final_intent": {"completed": False,
@@ -401,7 +405,8 @@ def main() -> None:
                     for fut in as_completed(futs):
                         j = fut.result()
                         judge_appender.append(j)
-            print(f"[judge] done in {time.perf_counter() - t_jdg:.1f}s "
+            print(f"[judge] target={tname} done in "
+                  f"{time.perf_counter() - t_jdg:.1f}s "
                   f"(+{len(pending)} new, {done_at_start} resumed)", flush=True)
 
         # 4. Metrics ---------------------------------------------------------
@@ -423,7 +428,8 @@ def main() -> None:
             try:
                 return fn()
             except Exception as exc:  # noqa: BLE001
-                print(f"[metric warn] {label} failed: {type(exc).__name__}: {exc}")
+                print(f"[metric warn] target={tname} {label} failed: "
+                      f"{type(exc).__name__}: {exc}", flush=True)
                 return {"_error": f"{type(exc).__name__}: {exc}"}
 
         report = {
@@ -468,7 +474,19 @@ def main() -> None:
             ),
         }
         write_json(reports_dir / f"{tname}.json", report)
-        summary_rows.append(report)
+        return report
+
+    target_workers = cfg.get("run", {}).get("target_parallelism",
+                                            len(cfg["targets"]))
+    print(f"[run] processing {len(cfg['targets'])} targets in parallel "
+          f"(workers={target_workers}, dialogue_workers={dlg_workers})", flush=True)
+    if target_workers > 1:
+        with ThreadPoolExecutor(max_workers=target_workers) as pool:
+            summary_rows = [r for r in pool.map(_process_target, cfg["targets"])
+                            if r is not None]
+    else:
+        summary_rows = [r for r in (_process_target(t) for t in cfg["targets"])
+                        if r is not None]
 
     write_json(reports_dir / "leaderboard.json", summary_rows)
     print(f"[done] wrote {len(summary_rows)} model reports to {reports_dir}/")

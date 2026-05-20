@@ -1,0 +1,318 @@
+[
+  {
+    "model": "seed-2-0-pro-high",
+    "n_dialogues": 50,
+    "objective": {
+      "turn_level_accuracy": {
+        "explicit_intent": 0.267260579064588,
+        "latent_intent": 0.22939866369710468,
+        "emotion": 0.24053452115812918
+      },
+      "intent_drift": {
+        "mean_intent_drift_distance": 0.5703316218072428,
+        "final_intent_cosine_at_end": 0.14855075124651193,
+        "directional_monotonicity": -0.3325198473691184,
+        "n_skipped": 0
+      },
+      "ficr": {
+        "ficr": 1.0,
+        "mean_satisfaction_1to5": 4.928571428571429,
+        "n": 49,
+        "n_valid": 49,
+        "n_failed": 0,
+        "n_parse_failed": 1,
+        "n_total": 50
+      }
+    },
+    "subjective": {
+      "unweighted": {
+        "empathy": 3.5011135857461024,
+        "persona_alignment": 4.380846325167038,
+        "anthropomorphic": 4.515590200445434
+      },
+      "weighted": {
+        "empathy": 3.543051282051282,
+        "persona_alignment": 4.410305982905983,
+        "anthropomorphic": 4.566106471306472
+      },
+      "warmup_effect": {
+        "empathy": -0.3745272206303727,
+        "persona_alignment": -0.6057593123209166,
+        "anthropomorphic": -0.2130372492836683
+      },
+      "weights_at_cap": [
+        0.1,
+        0.1,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154
+      ],
+      "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+      "alpha": 0.1
+    },
+    "subjective_alpha_sensitivity": {
+      "alpha=0.05": {
+        "empathy": 3.5846826923076924,
+        "persona_alignment": 4.472844230769231,
+        "anthropomorphic": 4.59311978021978
+      },
+      "alpha=0.1": {
+        "empathy": 3.543051282051282,
+        "persona_alignment": 4.410305982905983,
+        "anthropomorphic": 4.566106471306472
+      },
+      "alpha=0.15": {
+        "empathy": 3.5014198717948717,
+        "persona_alignment": 4.347767735042734,
+        "anthropomorphic": 4.539093162393162
+      }
+    }
+  },
+  {
+    "model": "seed-2-0-pro-minimal",
+    "n_dialogues": 50,
+    "objective": {
+      "turn_level_accuracy": {
+        "explicit_intent": 0.26014319809069214,
+        "latent_intent": 0.14797136038186157,
+        "emotion": 0.2649164677804296
+      },
+      "intent_drift": {
+        "mean_intent_drift_distance": 0.5912582783255201,
+        "final_intent_cosine_at_end": 0.14184350699186324,
+        "directional_monotonicity": -0.17404979479148178,
+        "n_skipped": 0
+      },
+      "ficr": {
+        "ficr": 1.0,
+        "mean_satisfaction_1to5": 4.928571428571429,
+        "n": 49,
+        "n_valid": 49,
+        "n_failed": 0,
+        "n_parse_failed": 1,
+        "n_total": 50
+      }
+    },
+    "subjective": {
+      "unweighted": {
+        "empathy": 3.529850746268657,
+        "persona_alignment": 4.430656934306569,
+        "anthropomorphic": 4.564320388349515
+      },
+      "weighted": {
+        "empathy": 3.589004120879121,
+        "persona_alignment": 4.450547706261992,
+        "anthropomorphic": 4.641663302683711
+      },
+      "warmup_effect": {
+        "empathy": -0.4429125816993462,
+        "persona_alignment": -0.5922931472908655,
+        "anthropomorphic": -0.15133887950084457
+      },
+      "weights_at_cap": [
+        0.1,
+        0.1,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154
+      ],
+      "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+      "alpha": 0.1
+    },
+    "subjective_alpha_sensitivity": {
+      "alpha=0.05": {
+        "empathy": 3.638541094322344,
+        "persona_alignment": 4.509417189952904,
+        "anthropomorphic": 4.665748766539583
+      },
+      "alpha=0.1": {
+        "empathy": 3.589004120879121,
+        "persona_alignment": 4.450547706261992,
+        "anthropomorphic": 4.641663302683711
+      },
+      "alpha=0.15": {
+        "empathy": 3.5394671474358974,
+        "persona_alignment": 4.3916782225710795,
+        "anthropomorphic": 4.617577838827838
+      }
+    }
+  },
+  {
+    "model": "gemini-3-pro-thinking-low",
+    "n_dialogues": 50,
+    "objective": {
+      "turn_level_accuracy": {
+        "explicit_intent": 0.550098231827112,
+        "latent_intent": 0.5265225933202358,
+        "emotion": 0.5166994106090373
+      },
+      "intent_drift": {
+        "mean_intent_drift_distance": 0.3317061300830429,
+        "final_intent_cosine_at_end": 0.1166840617544949,
+        "directional_monotonicity": -0.19280198382131908,
+        "n_skipped": 0
+      },
+      "ficr": {
+        "ficr": 0.9795918367346939,
+        "mean_satisfaction_1to5": 4.887755102040816,
+        "n": 49,
+        "n_valid": 49,
+        "n_failed": 0,
+        "n_parse_failed": 1,
+        "n_total": 50
+      }
+    },
+    "subjective": {
+      "unweighted": {
+        "empathy": 3.368,
+        "persona_alignment": 4.319253438113949,
+        "anthropomorphic": 4.067779960707269
+      },
+      "weighted": {
+        "empathy": 3.4314287753063266,
+        "persona_alignment": 4.356507536907537,
+        "anthropomorphic": 4.131762903762904
+      },
+      "warmup_effect": {
+        "empathy": -0.2673367854604529,
+        "persona_alignment": -0.3288630806845969,
+        "anthropomorphic": 0.06498777506112496
+      },
+      "weights_at_cap": [
+        0.1,
+        0.1,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154
+      ],
+      "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+      "alpha": 0.1
+    },
+    "subjective_alpha_sensitivity": {
+      "alpha=0.05": {
+        "empathy": 3.466224719158393,
+        "persona_alignment": 4.394195979020979,
+        "anthropomorphic": 4.133233266733267
+      },
+      "alpha=0.1": {
+        "empathy": 3.4314287753063266,
+        "persona_alignment": 4.356507536907537,
+        "anthropomorphic": 4.131762903762904
+      },
+      "alpha=0.15": {
+        "empathy": 3.39663283145426,
+        "persona_alignment": 4.318819094794095,
+        "anthropomorphic": 4.130292540792541
+      }
+    }
+  },
+  {
+    "model": "gemini-3-pro-thinking-high",
+    "n_dialogues": 50,
+    "objective": {
+      "turn_level_accuracy": {
+        "explicit_intent": 0.5834896810506567,
+        "latent_intent": 0.5403377110694184,
+        "emotion": 0.5215759849906192
+      },
+      "intent_drift": {
+        "mean_intent_drift_distance": 0.31173377647632505,
+        "final_intent_cosine_at_end": 0.11959136299788951,
+        "directional_monotonicity": -0.20070155255867078,
+        "n_skipped": 0
+      },
+      "ficr": {
+        "ficr": 0.9782608695652174,
+        "mean_satisfaction_1to5": 4.880434782608695,
+        "n": 46,
+        "n_valid": 46,
+        "n_failed": 0,
+        "n_parse_failed": 4,
+        "n_total": 50
+      }
+    },
+    "subjective": {
+      "unweighted": {
+        "empathy": 3.2861163227016887,
+        "persona_alignment": 4.276735459662289,
+        "anthropomorphic": 3.974671669793621
+      },
+      "weighted": {
+        "empathy": 3.3778239316239316,
+        "persona_alignment": 4.364310977910978,
+        "anthropomorphic": 4.104480719280719
+      },
+      "warmup_effect": {
+        "empathy": -0.22909930715935323,
+        "persona_alignment": -0.340646651270208,
+        "anthropomorphic": 0.03733256351039271
+      },
+      "weights_at_cap": [
+        0.1,
+        0.1,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154,
+        0.06153846153846154
+      ],
+      "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+      "alpha": 0.1
+    },
+    "subjective_alpha_sensitivity": {
+      "alpha=0.05": {
+        "empathy": 3.4125519230769235,
+        "persona_alignment": 4.40984985014985,
+        "anthropomorphic": 4.116915809190809
+      },
+      "alpha=0.1": {
+        "empathy": 3.3778239316239316,
+        "persona_alignment": 4.364310977910978,
+        "anthropomorphic": 4.104480719280719
+      },
+      "alpha=0.15": {
+        "empathy": 3.34309594017094,
+        "persona_alignment": 4.318772105672106,
+        "anthropomorphic": 4.092045629370629
+      }
+    }
+  }
+]

@@ -1,0 +1,69 @@
+# 50-dialogue demo eval — PersonaMem-v2 pool.
+# Same simulator / judges / targets as nemotron_50.yaml.
+
+simulator:
+  provider:    anthropic
+  model_id:    claude-opus-4-7
+  api_base:    http://34.96.214.178:3000/
+  api_key_env: ANTHROPIC_API_KEY
+  temperature: 1.0
+  max_tokens:  600
+  timeout:     300
+  max_retries: 6
+  extra:
+    thinking:
+      type: adaptive
+
+judges:
+  - provider:    gemini
+    model_id:    gemini-3.1-pro-preview-thinking
+    api_base:    http://34.96.214.178:3000/v1
+    api_key_env: GEMINI_API_KEY
+    temperature: 0.0
+    max_tokens:  12000
+    extra:
+      reasoning_effort: high
+  - provider:    anthropic
+    model_id:    claude-opus-4-7
+    api_base:    http://34.96.214.178:3000/
+    api_key_env: ANTHROPIC_API_KEY
+    # Gateway accepts temperature only when adaptive thinking is enabled,
+    # but LLMJudge._score_dim hard-codes temperature=0.0 for reproducibility.
+    # `drop_temperature: true` tells the adapter to omit the kwarg entirely.
+    max_tokens:  4096
+    timeout:     300
+    max_retries: 6
+    extra:
+      drop_temperature: true
+
+judge_prompts_file: prompts/default_en.yaml
+
+targets:
+  - seed-2-0-pro-high
+  - seed-2-0-pro-minimal
+  - gemini-3-pro-thinking-low
+  - gemini-3-pro-thinking-high
+
+run:
+  num_turns: 15
+  seed: 42
+  language: en
+  max_concurrency: 16
+  target_parallelism: 4
+  persona_pool: outputs/personamem_pool_500.jsonl
+  chatseed_topics:
+    - mental health support
+    - career advice
+    - parenting
+    - relationship advice
+    - learning a new skill
+    - financial planning
+    - travel planning
+    - everyday casual chat
+
+metrics:
+  turn_weighting:
+    scheme: warmup_emphasis
+    alpha: 0.10
+  ablation_alphas: [0.05, 0.10, 0.15]
+  intent_drift_embedding: sentence-transformers/all-MiniLM-L6-v2

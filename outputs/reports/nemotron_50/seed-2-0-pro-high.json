@@ -1,0 +1,79 @@
+{
+  "model": "seed-2-0-pro-high",
+  "n_dialogues": 50,
+  "objective": {
+    "turn_level_accuracy": {
+      "explicit_intent": 0.26618705035971224,
+      "latent_intent": 0.2158273381294964,
+      "emotion": 0.2685851318944844
+    },
+    "intent_drift": {
+      "mean_intent_drift_distance": 0.5708293188675988,
+      "final_intent_cosine_at_end": 0.1419215841218829,
+      "directional_monotonicity": -0.10089510465467341,
+      "n_skipped": 0
+    },
+    "ficr": {
+      "ficr": 1.0,
+      "mean_satisfaction_1to5": 4.945652173913044,
+      "n": 46,
+      "n_valid": 46,
+      "n_failed": 0,
+      "n_parse_failed": 4,
+      "n_total": 50
+    }
+  },
+  "subjective": {
+    "unweighted": {
+      "empathy": 3.7002487562189055,
+      "persona_alignment": 4.685503685503686,
+      "anthropomorphic": 4.689448441247002
+    },
+    "weighted": {
+      "empathy": 3.724246031746032,
+      "persona_alignment": 4.7213164386633775,
+      "anthropomorphic": 4.726727472527473
+    },
+    "warmup_effect": {
+      "empathy": -0.5367647058823533,
+      "persona_alignment": -0.4190608282147812,
+      "anthropomorphic": -0.1834384858044169
+    },
+    "weights_at_cap": [
+      0.1,
+      0.1,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154,
+      0.06153846153846154
+    ],
+    "weighting_scheme": "warmup_emphasis(alpha, T_actual)",
+    "alpha": 0.1
+  },
+  "subjective_alpha_sensitivity": {
+    "alpha=0.05": {
+      "empathy": 3.7783184523809523,
+      "persona_alignment": 4.765562626149361,
+      "anthropomorphic": 4.748818406593407
+    },
+    "alpha=0.1": {
+      "empathy": 3.724246031746032,
+      "persona_alignment": 4.7213164386633775,
+      "anthropomorphic": 4.726727472527473
+    },
+    "alpha=0.15": {
+      "empathy": 3.670173611111111,
+      "persona_alignment": 4.677070251177394,
+      "anthropomorphic": 4.704636538461538
+    }
+  }
+}
